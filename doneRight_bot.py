@@ -1,21 +1,17 @@
 import logging
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
+from aiogram import Bot, Dispatcher, types
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.filters import Command
 import json
 import os
-import httpx
 
 # ===== НАСТРОЙКИ =====
-# ВСТАВЬ СВОЙ ТОКЕН (получи новый через @BotFather, если этот скомпрометирован)
-TOKEN = "8952619354:AAESpBNkX_6Tj7aTbvUcKzg84zdQkz1AHwY"
-
-# ПРОКСИ ДЛЯ KARING (если используешь)
-PROXY_URL = "socks5://127.0.0.1:7890"  # если не работает, попробуй 1080
-USE_PROXY = False  # поставь True, если нужен прокси
+TOKEN = os.getenv("TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID", 0))
 
 logging.basicConfig(level=logging.INFO)
 
-# ===== БАЗА ДАННЫХ (просто файл) =====
+# ===== БАЗА ДАННЫХ =====
 DATA_FILE = "orders.json"
 
 def load_orders():
@@ -29,11 +25,15 @@ def save_orders(orders):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(orders, f, ensure_ascii=False, indent=2)
 
-# ===== КОМАНДЫ =====
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    await update.message.reply_text(
-        f"👋 Привет, {user.first_name}!\n\n"
+# ===== СОЗДАЁМ БОТА =====
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+
+# ===== ОБРАБОТЧИКИ =====
+@dp.message(Command("start"))
+async def start(message: types.Message):
+    await message.answer(
+        f"👋 Привет, {message.from_user.first_name}!\n\n"
         "Я — **DoneRight Bot** — твой помощник для заказа мастеров.\n\n"
         "Доступные команды:\n"
         "/order — Оставить заявку на мастера\n"
@@ -43,59 +43,52 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode="Markdown"
     )
 
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
+@dp.message(Command("help"))
+async def help_command(message: types.Message):
+    await message.answer(
         "📖 **Справка:**\n\n"
-        "/order — Оставить заявку на мастера (сантехник, электрик, клининг и др.)\n"
-        "/masters — Посмотреть список доступных мастеров\n"
-        "/contact — Связаться с поддержкой\n\n"
-        "Если не знаешь, что выбрать — просто напиши нам!",
+        "/order — Оставить заявку на мастера\n"
+        "/masters — Список доступных мастеров\n"
+        "/contact — Связаться с поддержкой",
         parse_mode="Markdown"
     )
 
-async def contact(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
+@dp.message(Command("contact"))
+async def contact(message: types.Message):
+    await message.answer(
         "📞 **Связаться с нами:**\n\n"
-        "Напишите нам на почту: doneRight@example.com\n"
-        "Или позвоните: +7 (XXX) XXX-XX-XX\n\n"
-        "Мы работаем 24/7!",
+        "Email: doneRight@example.com\n"
+        "Телефон: +7 (XXX) XXX-XX-XX",
         parse_mode="Markdown"
     )
 
-async def order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = [
-        [InlineKeyboardButton("🔧 Сантехник", callback_data="santeh")],
-        [InlineKeyboardButton("⚡ Электрик", callback_data="elektrik")],
-        [InlineKeyboardButton("🧹 Клининг", callback_data="cleaning")],
-        [InlineKeyboardButton("🔨 Строитель", callback_data="stroitel")],
-        [InlineKeyboardButton("📦 Грузчик", callback_data="gruzchik")],
-        [InlineKeyboardButton("❓ Другое", callback_data="other")]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
-    await update.message.reply_text(
-        "🔨 **Кто вам нужен?**\n\nВыберите категорию мастера:",
-        parse_mode="Markdown",
-        reply_markup=reply_markup
-    )
+@dp.message(Command("order"))
+async def order(message: types.Message):
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔧 Сантехник", callback_data="santeh")],
+        [InlineKeyboardButton(text="⚡ Электрик", callback_data="elektrik")],
+        [InlineKeyboardButton(text="🧹 Клининг", callback_data="cleaning")],
+        [InlineKeyboardButton(text="🔨 Строитель", callback_data="stroitel")],
+        [InlineKeyboardButton(text="📦 Грузчик", callback_data="gruzchik")],
+        [InlineKeyboardButton(text="❓ Другое", callback_data="other")]
+    ])
+    await message.answer("🔨 **Кто вам нужен?**", parse_mode="Markdown", reply_markup=keyboard)
 
-async def masters(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Пример списка мастеров
+@dp.message(Command("masters"))
+async def masters(message: types.Message):
     masters_list = [
-        "👨‍🔧 **Алексей** — сантехник, 5 лет опыта, ⭐ 4.9",
-        "👨‍🔧 **Михаил** — электрик, 12 лет опыта, ⭐ 4.8",
-        "👩‍🔧 **Елена** — клининг, 8 лет опыта, ⭐ 5.0",
-        "👨‍🔧 **Дмитрий** — строитель, 10 лет опыта, ⭐ 4.7"
+        "👨‍🔧 **Алексей** — сантехник, 5 лет, ⭐ 4.9",
+        "👨‍🔧 **Михаил** — электрик, 12 лет, ⭐ 4.8",
+        "👩‍🔧 **Елена** — клининг, 8 лет, ⭐ 5.0",
+        "👨‍🔧 **Дмитрий** — строитель, 10 лет, ⭐ 4.7"
     ]
-    
     text = "👷 **Наши мастера:**\n\n" + "\n".join(masters_list)
-    await update.message.reply_text(text, parse_mode="Markdown")
+    await message.answer(text, parse_mode="Markdown")
 
-async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
+@dp.callback_query()
+async def button_callback(callback: types.CallbackQuery):
+    await callback.answer()
     
-    category = query.data
     categories = {
         "santeh": "сантехник",
         "elektrik": "электрик",
@@ -105,77 +98,50 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "other": "другое"
     }
     
-    # Сохраняем заявку в контексте
-    context.user_data['order_category'] = category
-    context.user_data['order_step'] = 'description'
-    
-    await query.edit_message_text(
-        f"✅ Вы выбрали: **{categories.get(category, 'другое')}**\n\n"
-        "✍️ Теперь напишите, что именно нужно сделать, и укажите адрес.\n\n"
-        "Пример: *Нужно починить кран на кухне, ул. Ленина 5, кв. 12*",
+    await callback.message.edit_text(
+        f"✅ Вы выбрали: **{categories.get(callback.data, 'другое')}**\n\n"
+        "✍️ Напишите, что нужно сделать и адрес:",
         parse_mode="Markdown"
     )
 
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Если человек в процессе заказа
-    if context.user_data.get('order_step') == 'description':
-        description = update.message.text
-        user = update.effective_user
-        
-        # Сохраняем заявку
+@dp.message()
+async def handle_message(message: types.Message):
+    if message.text and not message.text.startswith('/'):
         order = {
-            "user_id": user.id,
-            "username": user.username or "без username",
-            "category": context.user_data.get('order_category', 'unknown'),
-            "description": description,
-            "date": str(update.message.date)
+            "user_id": message.from_user.id,
+            "username": message.from_user.username or "без username",
+            "description": message.text,
+            "date": str(message.date)
         }
-        
         orders = load_orders()
         orders.append(order)
         save_orders(orders)
         
-        context.user_data['order_step'] = None
+        if ADMIN_ID:
+            await bot.send_message(
+                chat_id=ADMIN_ID,
+                text=(
+                    f"🔔 **НОВАЯ ЗАЯВКА!**\n\n"
+                    f"👤 Пользователь: @{order['username']}\n"
+                    f"🆔 ID: {order['user_id']}\n"
+                    f"📝 Описание:\n{order['description']}\n"
+                    f"📅 Время: {order['date']}"
+                ),
+                parse_mode="Markdown"
+            )
         
-        await update.message.reply_text(
+        await message.answer(
             "✅ **Заявка принята!**\n\n"
-            "Мы свяжемся с вами в ближайшее время.\n"
+            "Мы свяжемся с вами скоро.\n"
             "Спасибо, что выбрали DoneRight! 🙌",
             parse_mode="Markdown"
         )
-    else:
-        await update.message.reply_text(
-            "🤔 Я не понял ваш запрос.\n"
-            "Используйте команды из меню или напишите /help"
-        )
 
 # ===== ЗАПУСК =====
-def main():
+async def main():
     print("🤖 Бот DoneRight запускается...")
-    
-    # Создаём приложение с прокси или без
-    if USE_PROXY:
-        application = Application.builder().token(TOKEN).http_client(
-            httpx.AsyncClient(proxies=PROXY_URL)
-        ).build()
-    else:
-        application = Application.builder().token(TOKEN).build()
-    
-    # Команды
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(CommandHandler("help", help_command))
-    application.add_handler(CommandHandler("contact", contact))
-    application.add_handler(CommandHandler("order", order))
-    application.add_handler(CommandHandler("masters", masters))
-    
-    # Обработчики кнопок
-    application.add_handler(CallbackQueryHandler(button_callback))
-    
-    # Обработчик текста
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    
-    print("✅ Бот готов! Нажми Ctrl+C для остановки.")
-    application.run_polling(allowed_updates=Update.ALL_TYPES)
+    await dp.start_polling(bot)
 
 if __name__ == "__main__":
-    main()
+    import asyncio
+    asyncio.run(main())

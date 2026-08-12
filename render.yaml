@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: doneRight-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python doneRight_bot.py
+    envVars:
+      - key: TOKEN
+        sync: false
+      - key: ADMIN_ID
+        sync: false
